@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>新能源汽车充电行为分析系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        :root {
+            --bg: #f0f2f5;
+            --bg-card: #fff;
+            --border: #e8e8e8;
+            --accent: #1677ff;
+            --accent2: #13c2c2;
+            --green: #52c41a;
+            --orange: #fa8c16;
+            --purple: #722ed1;
+            --pink: #eb2f96;
+            --text: #262626;
+            --text2: #595959;
+            --text3: #8c8c8c;
+            --radius: 10px;
+            --shadow: 0 1px 4px rgba(0,0,0,0.06);
+            --shadow-hover: 0 4px 16px rgba(0,0,0,0.1);
+        }
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{
+            font-family: -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+            background:var(--bg);color:var(--text);min-height:100vh;
+        }
+
+        /* ====== Header (极简商务风) ====== */
+        .top-bar{
+            background:#fff;border-bottom:1px solid #eee;
+            padding:0 32px;display:flex;align-items:center;justify-content:space-between;height:56px;
+        }
+        .top-bar .brand{display:flex;align-items:center;gap:12px}
+        .top-bar .brand-accent{width:3px;height:22px;border-radius:2px;background:var(--accent)}
+        .top-bar .brand-text h1{font-size:16px;font-weight:700;color:var(--text);letter-spacing:0.3px;line-height:1.2}
+        .top-bar .brand-text span{font-size:11px;color:var(--text3);font-weight:400}
+        .top-bar .status{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text3)}
+        .dot{width:6px;height:6px;border-radius:50%;background:#52c41a;animation:pulse 2s infinite}
+        @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+
+        /* ====== KPI Row (左右分区 + 下划线卡片) ====== */
+        .kpi-section{
+            display:flex;align-items:stretch;gap:0;
+            padding:18px 32px;background:#fff;border-bottom:1px solid #eee;
+        }
+        .kpi-main{display:flex;gap:0;flex:3}
+        .kpi-divider{width:1px;background:#eee;margin:4px 24px;flex-shrink:0}
+        .kpi-sub{display:flex;gap:0;flex:2}
+        .kpi-item{
+            flex:1;display:flex;align-items:center;gap:10px;
+            padding:6px 16px 6px 0;position:relative;
+        }
+        .kpi-item::after{
+            content:'';position:absolute;bottom:-6px;left:0;right:16px;
+            height:2px;border-radius:1px;opacity:0;transition:opacity 0.3s;
+        }
+        .kpi-item:nth-child(1)::after{background:var(--accent2)}
+        .kpi-item:nth-child(2)::after{background:var(--accent)}
+        .kpi-item:nth-child(3)::after{background:var(--green)}
+        .kpi-item:nth-child(4)::after{background:var(--orange)}
+        .kpi-item:nth-child(5)::after{background:var(--purple)}
+        .kpi-item:hover::after{opacity:1}
+        .kpi-dot{
+            width:36px;height:36px;border-radius:8px;flex-shrink:0;
+            display:flex;align-items:center;justify-content:center;font-size:16px;
+        }
+        .kpi-item:nth-child(1) .kpi-dot{background:#e6fffb;color:#13c2c2}
+        .kpi-item:nth-child(2) .kpi-dot{background:#e6f4ff;color:#1677ff}
+        .kpi-item:nth-child(3) .kpi-dot{background:#f6ffed;color:#52c41a}
+        .kpi-item:nth-child(4) .kpi-dot{background:#fff7e6;color:#fa8c16}
+        .kpi-item:nth-child(5) .kpi-dot{background:#f9f0ff;color:#722ed1}
+        .kpi-text{display:flex;flex-direction:column;min-width:0}
+        .kpi-text .klabel{font-size:11px;color:var(--text3);white-space:nowrap}
+        .kpi-text .kval{font-size:22px;font-weight:700;color:var(--text);line-height:1.3}
+        .kpi-text .kval .kunit{font-size:12px;color:var(--text3);font-weight:400;margin-left:2px}
+
+        /* ====== Filter Bar ====== */
+        .filter-bar{
+            display:flex;align-items:flex-end;gap:12px;
+            padding:0 32px 14px;flex-wrap:wrap;
+        }
+        .filter-bar label{font-size:12px;color:var(--text3);display:block;margin-bottom:4px}
+        .filter-bar select,.filter-bar input{
+            padding:7px 12px;border:1px solid var(--border);border-radius:6px;
+            font-size:13px;background:#fff;color:var(--text);outline:none;
+            min-width:140px;transition:border-color 0.2s;
+        }
+        .filter-bar select:focus,.filter-bar input:focus{border-color:var(--accent)}
+        .btn-query{
+            padding:8px 24px;border:none;border-radius:6px;font-size:13px;font-weight:600;
+            background:var(--accent);color:#fff;cursor:pointer;
+            transition:all 0.2s;margin-bottom:0;height:34px;
+        }
+        .btn-query:hover{background:#4096ff}
+
+        /* ====== Tabs ====== */
+        .tabs{
+            display:flex;gap:0;padding:0 32px;
+            border-bottom:1px solid var(--border);background:#fff;
+        }
+        .tab{
+            padding:11px 24px;font-size:14px;cursor:pointer;color:var(--text3);
+            border-bottom:2px solid transparent;transition:all 0.2s;
+            font-weight:500;
+        }
+        .tab:hover{color:var(--accent)}
+        .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+        /* ====== Tab Content ====== */
+        .tab-content{display:none;padding:16px 32px 24px}
+        .tab-content.active{display:block}
+
+        /* ====== 仪表盘布局 ====== */
+        .dashboard{display:flex;flex-direction:column;gap:14px}
+        .dash-row{display:flex;gap:14px}
+        .chart-panel{
+            background:var(--bg-card);border-radius:var(--radius);
+            box-shadow:var(--shadow);padding:16px;flex:1;
+            transition:box-shadow 0.2s;min-width:0;
+        }
+        .chart-panel:hover{box-shadow:var(--shadow-hover)}
+        .chart-panel.hero{flex:1 1 100%}
+        .chart-title{font-size:14px;font-weight:600;color:var(--text);margin-bottom:8px;
+            display:flex;align-items:center;gap:6px}
+        .chart-title::before{content:'';width:3px;height:14px;border-radius:2px;background:var(--accent)}
+        .chart-box{width:100%;height:300px}
+        .chart-box.tall{height:380px}
+
+        /* ====== 推荐卡片 ====== */
+        .recommend-panel{
+            background:var(--bg-card);border-radius:var(--radius);
+            box-shadow:var(--shadow);padding:18px 20px;flex:1;
+            transition:box-shadow 0.2s;min-width:0;
+            display:flex;flex-direction:column;
+        }
+        .recommend-panel:hover{box-shadow:var(--shadow-hover)}
+        .rec-title{font-size:14px;font-weight:600;color:var(--text);margin-bottom:12px;
+            display:flex;align-items:center;gap:6px}
+        .rec-title::before{content:'';width:3px;height:14px;border-radius:2px}
+        .rec-title.zone::before{background:var(--green)}
+        .rec-title.time::before{background:var(--accent2)}
+        .rec-list{list-style:none;display:flex;flex-direction:column;gap:10px;flex:1}
+        .rec-item{
+            display:flex;align-items:center;gap:12px;
+            background:var(--bg);border-radius:8px;padding:12px 14px;
+            transition:all 0.2s;border:1px solid transparent;
+        }
+        .rec-item:hover{background:#e6f4ff;border-color:#bae0ff}
+        .rec-item.clickable{cursor:pointer}
+        .rec-rank{
+            width:26px;height:26px;border-radius:50%;flex-shrink:0;
+            display:flex;align-items:center;justify-content:center;
+            font-size:13px;font-weight:700;color:#fff;
+        }
+        .rec-item:nth-child(1) .rec-rank{background:linear-gradient(135deg,#ff4d4f,#ff7875)}
+        .rec-item:nth-child(2) .rec-rank{background:linear-gradient(135deg,#fa8c16,#ffc069)}
+        .rec-item:nth-child(3) .rec-rank{background:linear-gradient(135deg,#fadb14,#fff566)}
+        .rec-item:nth-child(4) .rec-rank{background:var(--accent)}
+        .rec-item:nth-child(5) .rec-rank{background:var(--text3)}
+        .rec-body{flex:1;min-width:0}
+        .rec-name{font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .rec-sub{font-size:11px;color:var(--text3);margin-top:1px}
+        .rec-score{flex-shrink:0;text-align:right}
+        .rec-score-val{font-size:20px;font-weight:700;color:var(--accent);line-height:1}
+        .rec-score-label{font-size:10px;color:var(--text3)}
+        .rec-meta{display:flex;gap:6px;margin-top:4px}
+        .rec-tag{
+            padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;
+        }
+        .rec-tag.good{background:#f6ffed;color:#52c41a}
+        .rec-tag.warn{background:#fff7e6;color:#fa8c16}
+        .rec-tag.normal{background:#e6f4ff;color:#1677ff}
+        .rec-tag.busy{background:#fff2f0;color:#ff4d4f}
+
+        /* ====== 地图 ====== */
+        .map-wrap{
+            background:var(--bg-card);border-radius:var(--radius);
+            box-shadow:var(--shadow);height:calc(100vh - 300px);min-height:500px;
+            overflow:hidden;position:relative;
+        }
+        #amapContainer{width:100%;height:100%}
+        .map-placeholder{
+            display:flex;align-items:center;justify-content:center;
+            height:100%;flex-direction:column;gap:12px;color:var(--text3);
+        }
+        .map-placeholder .hint{
+            background:#fffbe6;border:1px solid #ffe58f;padding:14px 22px;
+            border-radius:8px;font-size:13px;line-height:1.8;text-align:center;
+        }
+        .map-placeholder .hint code{
+            background:rgba(22,119,255,0.08);color:var(--accent);
+            padding:2px 6px;border-radius:4px;font-size:12px;
+        }
+        .map-legend{
+            position:absolute;bottom:16px;left:16px;z-index:10;
+            background:rgba(255,255,255,0.92);border-radius:8px;
+            padding:10px 14px;font-size:11px;color:var(--text2);
+            box-shadow:0 1px 4px rgba(0,0,0,0.1);
+        }
+        .map-legend-item{display:flex;align-items:center;gap:6px;margin-top:3px}
+        .map-legend-dot{width:10px;height:10px;border-radius:50%}
+
+        /* ====== 地图控制面板 ====== */
+        .ctrl-panel{
+            position:absolute;bottom:16px;right:16px;z-index:20;
+            width:280px;background:rgba(255,255,255,0.96);
+            border-radius:var(--radius);box-shadow:0 2px 12px rgba(0,0,0,0.12);
+            overflow:hidden;display:flex;flex-direction:column;
+        }
+        .ctrl-hdr{
+            padding:12px 14px;background:#1677ff;color:#fff;
+            font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:space-between;
+        }
+        .ctrl-hdr .ctrl-toggle{
+            width:22px;height:22px;border-radius:4px;border:1px solid rgba(255,255,255,0.5);
+            background:none;color:#fff;cursor:pointer;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;
+        }
+        .ctrl-body{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+        .ctrl-body.collapsed{display:none}
+        .ctrl-btn{
+            padding:8px 16px;border:none;border-radius:6px;font-size:12px;font-weight:600;
+            cursor:pointer;transition:all 0.2s;width:100%;text-align:center;
+        }
+        .ctrl-btn.primary{background:var(--accent);color:#fff}
+        .ctrl-btn.primary:hover{background:#4096ff}
+        .ctrl-btn.outline{background:transparent;border:1px solid var(--border);color:var(--text2)}
+        .ctrl-btn.outline:hover{border-color:var(--accent);color:var(--accent)}
+        .ctrl-coord{
+            font-size:11px;color:var(--text3);background:var(--bg);
+            border-radius:6px;padding:8px 10px;text-align:center;line-height:1.6;
+        }
+        .ctrl-coord span{color:var(--accent);font-weight:600}
+        .nearby-list{display:flex;flex-direction:column;gap:8px}
+        .nearby-item{
+            background:var(--bg);border-radius:8px;padding:10px 12px;
+            border:1px solid transparent;transition:all 0.15s;cursor:pointer;
+        }
+        .nearby-item:hover{border-color:#bae0ff;background:#e6f4ff}
+        .nearby-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+        .nearby-name{font-size:13px;font-weight:600;color:var(--text)}
+        .nearby-dist{font-size:11px;color:var(--text2)}
+        .nearby-score{font-size:14px;font-weight:700;color:var(--accent)}
+        .nearby-meta{display:flex;gap:6px;align-items:center;font-size:10px;color:var(--text3)}
+        .nearby-nav{font-size:10px;color:var(--accent);cursor:pointer;margin-left:auto}
+        .nearby-nav:hover{text-decoration:underline}
+        .vl-marker{animation:vlPulse 1.5s ease-in-out infinite}
+        @keyframes vlPulse{
+            0%,100%{opacity:0.6;transform:scale(1)}
+            50%{opacity:1;transform:scale(1.3)}
+        }
+
+        /* ====== 数据表 ====== */
+        .table-wrap{
+            background:var(--bg-card);border-radius:var(--radius);
+            box-shadow:var(--shadow);overflow:auto;max-height:calc(100vh - 300px);
+        }
+        table{width:100%;border-collapse:collapse;font-size:13px}
+        th{
+            position:sticky;top:0;background:#fafafa;padding:10px 14px;
+            text-align:left;font-size:12px;color:var(--text2);font-weight:600;
+            border-bottom:1px solid var(--border);white-space:nowrap;
+        }
+        td{padding:9px 14px;border-bottom:1px solid #f0f0f0;color:var(--text2)}
+        tr:hover td{background:#fafafa}
+
+        /* Pagination */
+        .pagination{display:flex;gap:6px;justify-content:center;align-items:center;padding:12px}
+        .pagination button{
+            padding:5px 12px;border:1px solid var(--border);border-radius:6px;
+            background:#fff;color:var(--text2);cursor:pointer;font-size:12px;
+        }
+        .pagination button:hover{border-color:var(--accent);color:var(--accent)}
+        .pagination button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+        .pagination span{font-size:12px;color:var(--text3);margin:0 4px}
+
+        ::-webkit-scrollbar{width:5px;height:5px}
+        ::-webkit-scrollbar-track{background:transparent}
+        ::-webkit-scrollbar-thumb{background:#d9d9d9;border-radius:3px}
+
+        @media(max-width:1100px){
+            .dash-row{flex-direction:column}
+            .kpi-section{flex-direction:column;gap:14px}
+            .kpi-divider{width:auto;height:1px;margin:0}
+        }
+        @media(max-width:700px){
+            .kpi-main,.kpi-sub{flex-wrap:wrap}
+            .filter-bar{flex-direction:column}
+        }
+    </style>
+</head>
+<body>
+
+<!-- ====== Header ====== -->
+<header class="top-bar">
+    <div class="brand">
+        <div class="brand-accent"></div>
+        <div class="brand-text">
+            <h1>新能源汽车充电行为分析系统</h1>
+            <span>UrbanEV 深圳真实充电数据 · 247区域 · 6个月 · Nature Scientific Data</span>
+        </div>
+    </div>
+    <div class="status"><span class="dot"></span> 系统运行中</div>
+</header>
+
+<!-- ====== KPI ====== -->
+<section class="kpi-section">
+    <div class="kpi-main">
+        <div class="kpi-item">
+            <div class="kpi-dot">⚡</div>
+            <div class="kpi-text"><div class="klabel">总充电量</div><div class="kval" id="kpi1">--<span class="kunit">MWh</span></div></div>
+        </div>
+        <div class="kpi-item">
+            <div class="kpi-dot">📍</div>
+            <div class="kpi-text"><div class="klabel">覆盖区域</div><div class="kval" id="kpi2">--<span class="kunit">个</span></div></div>
+        </div>
+        <div class="kpi-item">
+            <div class="kpi-dot">📊</div>
+            <div class="kpi-text"><div class="klabel">数据记录</div><div class="kval" id="kpi3">--<span class="kunit">条</span></div></div>
+        </div>
+    </div>
+    <div class="kpi-divider"></div>
+    <div class="kpi-sub">
+        <div class="kpi-item">
+            <div class="kpi-dot">🔋</div>
+            <div class="kpi-text"><div class="klabel">平均充电量</div><div class="kval" id="kpi4">--<span class="kunit">kWh</span></div></div>
+        </div>
+        <div class="kpi-item">
+            <div class="kpi-dot">🕐</div>
+            <div class="kpi-text"><div class="klabel">充电高峰</div><div class="kval" id="kpi5">--<span class="kunit">:00</span></div></div>
+        </div>
+    </div>
+</section>
+
+<!-- ====== Filter Bar ====== -->
+<div class="filter-bar">
+    <div>
+        <label>分析指标</label>
+        <select id="selMetric" onchange="onMetricChange()">
+            <option value="volume_kwh">充电量 (kWh)</option>
+            <option value="occupancy">占用率</option>
+            <option value="duration_hours">充电时长 (h)</option>
+            <option value="e_price">电价 (元/kWh)</option>
+        </select>
+    </div>
+    <div>
+        <label>选择区域</label>
+        <select id="selZone">
+            <option value="">全部区域</option>
+        </select>
+    </div>
+    <div>
+        <label>起始日期</label>
+        <input type="date" id="dateFrom">
+    </div>
+    <div>
+        <label>结束日期</label>
+        <input type="date" id="dateTo">
+    </div>
+    <button class="btn-query" onclick="doQuery()">🔍 查询分析</button>
+</div>
+
+<!-- ====== Tabs ====== -->
+<div class="tabs">
+    <div class="tab active" onclick="switchTab('overview')">📈 数据概览</div>
+    <div class="tab" onclick="switchTab('map')">🗺️ 电站地图</div>
+    <div class="tab" onclick="switchTab('detail')">📋 数据明细</div>
+</div>
+
+<!-- ====== Tab 1: 数据概览 ====== -->
+<div class="tab-content active" id="tab-overview">
+    <div class="dashboard">
+        <!-- Row 1: 大图 - 24h趋势 -->
+        <div class="dash-row">
+            <div class="chart-panel hero">
+                <div class="chart-title">24小时平均充电趋势</div>
+                <div class="chart-box tall" id="chartHourly"></div>
+            </div>
+        </div>
+        <!-- Row 2: 3列 -->
+        <div class="dash-row">
+            <div class="recommend-panel">
+                <div class="rec-title zone">⚡ 今日充电区域推荐</div>
+                <ul class="rec-list" id="recZones"><li class="rec-item" style="justify-content:center;color:var(--text3)">加载中...</li></ul>
+            </div>
+            <div class="recommend-panel">
+                <div class="rec-title time">🕐 最佳充电时间推荐</div>
+                <ul class="rec-list" id="recTimes"><li class="rec-item" style="justify-content:center;color:var(--text3)">加载中...</li></ul>
+            </div>
+            <div class="chart-panel">
+                <div class="chart-title">各区域充电量 Top 10</div>
+                <div class="chart-box" id="chartZone"></div>
+            </div>
+            <div class="chart-panel">
+                <div class="chart-title">时段充电占比分布</div>
+                <div class="chart-box" id="chartPie"></div>
+            </div>
+        </div>
+        <!-- Row 3: 2列 -->
+        <div class="dash-row">
+            <div class="chart-panel">
+                <div class="chart-title">工作日 vs 周末充电模式</div>
+                <div class="chart-box" id="chartWeekday"></div>
+            </div>
+            <div class="chart-panel">
+                <div class="chart-title">未来充电趋势预测 (Top 15 区域)</div>
+                <div class="chart-box" id="chartForecast"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ====== Tab 2: 电站地图 ====== -->
+<div class="tab-content" id="tab-map">
+    <div class="map-wrap" id="mapWrap">
+        <div id="amapContainer"></div>
+        <!-- 控制面板 -->
+        <div class="ctrl-panel" id="ctrlPanel">
+            <div class="ctrl-hdr">
+                🎯 虚拟定位推荐
+                <button class="ctrl-toggle" onclick="toggleCtrlPanel()">−</button>
+            </div>
+            <div class="ctrl-body" id="ctrlBody">
+                <div id="ctrlPlaceholder" style="font-size:11px;color:var(--text3);text-align:center;padding:8px">点击下方按钮生成虚拟定位</div>
+                <div class="ctrl-coord" id="ctrlCoord" style="display:none">
+                    虚拟位置<br><span id="ctrlCoordVal">--</span>
+                </div>
+                <button class="ctrl-btn primary" onclick="generateVirtualLoc()">📍 生成虚拟定位</button>
+                <div class="nearby-list" id="nearbyList"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ====== Tab 3: 数据明细 ====== -->
+<div class="tab-content" id="tab-detail">
+    <div class="table-wrap" id="tableWrap">
+        <table id="resultTable">
+            <thead id="tableHead"></thead>
+            <tbody id="tableBody"><tr><td style="text-align:center;padding:40px;color:#8c8c8c">点击上方"查询分析"加载数据</td></tr></tbody>
+        </table>
+    </div>
+    <div class="pagination" id="pagination"></div>
+</div>
+
+<script>
+"use strict";
+const AMAP_KEY = "{{ amap_key|safe }}";
+const AMAP_SECRET = "{{ amap_secret|safe }}";
+
+let currentPage=1, pageSize=50, allResults=[], allColumns=[], metrics=[],
+    chartInstances={}, mapInstance=null, activeTab='overview', zoneNameMap={};
+
+const metricLabels = {
+    volume_kwh:'充电量', occupancy:'占用率', duration_hours:'充电时长',
+    e_price:'电价', s_price:'服务费'
+};
+
+async function api(url, opts={}){
+    try{const r=await fetch(url,{headers:{'Content-Type':'application/json'},...opts});return r.json()}
+    catch(e){console.error(e);return null}
+}
+function fmt(n,d=0){return n!=null&&!isNaN(n)?Number(n).toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d}):'--'}
+const colLabels={
+    zone_id:'区域ID', avg:'均值', count:'记录数', max:'最大值', value:'数值',
+    total:'合计', stddev:'标准差', min:'最小值', sum:'总和', mean:'平均值',
+    hour:'小时', day:'天', month:'月份', day_of_week:'星期',
+    time_segment:'时段', is_weekend:'是否周末',
+    volume_kwh:'充电量(kWh)', occupancy:'占用率', duration:'时长(h)', duration_hours:'时长(h)',
+    e_price:'电价(元)', s_price:'服务费(元)', avg_charge_energy:'平均充电量',
+    total_energy:'总充电量', charge_count:'充电次数', record_count:'记录数',
+    station_count:'站点数', predicted:'预测值', current_avg:'近7日均值',
+    trend:'趋势', growth_pct:'增长率(%)', slope:'斜率', district:'行政区',
+};
+function col(c){return colLabels[c]||c}
+
+// ====== Init ======
+async function init(){
+    const info = await api('/api/info');
+    if(!info) return;
+    metrics = info.metrics || [];
+    // 日期默认
+    if(info.date_range&&info.date_range[0]){
+        document.getElementById('dateFrom').value = info.date_range[0].split('T')[0];
+        document.getElementById('dateTo').value = info.date_range[1].split('T')[0];
+    }
+    // 填充区域下拉 (带真实地名)
+    const zones = await api('/api/zones');
+    const selZone = document.getElementById('selZone');
+    if(zones && zones.length){
+        zones.forEach(z=>{
+            zoneNameMap[z.zone_id] = z.district||'深圳';
+            selZone.innerHTML += `<option value="${z.zone_id}">${z.label||('区域 '+z.zone_id)}</option>`;
+        });
+    }
+    updateKPIs();
+    renderOverview();
+}
+function onMetricChange(){ updateKPIs(); doQuery(); }
+
+// ====== 智能推荐渲染 ======
+async function renderRecommendation(){
+    const d = await api('/api/recommend/charging_advice');
+    if(!d) return;
+
+    // 区域推荐
+    const zEl = document.getElementById('recZones');
+    if(d.zones && d.zones.length){
+        zEl.innerHTML = d.zones.map((r,i)=>`
+            <li class="rec-item clickable" onclick="navigateToZone(${r.lon},${r.lat},'${r.district} · 区${r.zone_id}')">
+                <div class="rec-rank">${i+1}</div>
+                <div class="rec-body">
+                    <div class="rec-name">${r.district} · 区${r.zone_id}</div>
+                    <div class="rec-sub">占用率 ${r.avg_occupancy}% | 均价 ${r.avg_price} 元/kWh</div>
+                    <div class="rec-meta">
+                        <span class="rec-tag ${r.occ_level==='空闲'?'good':r.occ_level==='繁忙'?'busy':'normal'}">${r.occ_level}</span>
+                        <span class="rec-tag ${r.price_level==='低价'?'good':r.price_level==='高价'?'warn':'normal'}">${r.price_level}</span>
+                    </div>
+                </div>
+                <div class="rec-score">
+                    <div class="rec-score-val">${r.score}</div>
+                    <div class="rec-score-label">推荐分</div>
+                </div>
+            </li>`).join('');
+    } else { zEl.innerHTML = '<li class="rec-item" style="justify-content:center;color:var(--text3)">暂无数据</li>'; }
+
+    // 时间推荐
+    const tEl = document.getElementById('recTimes');
+    if(d.times && d.times.length){
+        tEl.innerHTML = d.times.map((r,i)=>`
+            <li class="rec-item">
+                <div class="rec-rank">${i+1}</div>
+                <div class="rec-body">
+                    <div class="rec-name">${r.segment} ${r.hour_str}</div>
+                    <div class="rec-sub">平均占用率 ${r.avg_occupancy}% | 均价 ${r.avg_price} 元/kWh</div>
+                </div>
+                <div class="rec-score">
+                    <div class="rec-score-val">${r.score}</div>
+                    <div class="rec-score-label">推荐分</div>
+                </div>
+            </li>`).join('');
+    } else { tEl.innerHTML = '<li class="rec-item" style="justify-content:center;color:var(--text3)">暂无数据</li>'; }
+}
+
+async function updateKPIs(){
+    const m = document.getElementById('selMetric').value;
+    const d = await api('/api/summary?'+new URLSearchParams({metric:m}));
+    document.getElementById('kpi1').innerHTML = fmt(d.total_energy_mwh,1)+'<span class="kunit">MWh</span>';
+    document.getElementById('kpi2').innerHTML = fmt(d.total_zone_count)+'<span class="kunit">个</span>';
+    document.getElementById('kpi3').innerHTML = fmt(d.total_records)+'<span class="kunit">条</span>';
+    document.getElementById('kpi4').innerHTML = fmt(d.avg_energy,2)+'<span class="kunit">kWh</span>';
+    document.getElementById('kpi5').innerHTML = fmt(d.peak_hour)+'<span class="kunit">:00</span>';
+}
+
+function getFilters(){
+    const z = document.getElementById('selZone').value;
+    return {
+        metric: document.getElementById('selMetric').value,
+        zones: z ? [parseInt(z)] : null,
+        date_from: document.getElementById('dateFrom').value||null,
+        date_to: document.getElementById('dateTo').value||null,
+    };
+}
+
+// ====== Tab 切换 ======
+function switchTab(tab){
+    activeTab = tab;
+    document.querySelectorAll('.tab').forEach((t,i)=>{
+        t.classList.toggle('active', ['overview','map','detail'][i]===tab);
+    });
+    document.getElementById('tab-overview').classList.toggle('active',tab==='overview');
+    document.getElementById('tab-map').classList.toggle('active',tab==='map');
+    document.getElementById('tab-detail').classList.toggle('active',tab==='detail');
+    if(tab==='overview') renderOverview();
+    if(tab==='map') initMap();
+}
+
+// ====== 跳转地图定位 ======
+async function navigateToZone(lon, lat, label){
+    switchTab('map');
+    await initMap();
+    if(mapInstance){
+        mapInstance.setZoomAndCenter(14, [lon, lat]);
+        mapInstance.clearInfoWindow();
+        const iw = new AMap.InfoWindow({
+            content: `<div style="padding:6px 12px;font-size:13px;font-weight:600">📍 ${label}</div>`,
+            offset: new AMap.Pixel(0, -30),
+        });
+        iw.open(mapInstance, [lon, lat]);
+    }
+}
+
+// ====== 查询 ======
+async function doQuery(){
+    const fil = getFilters();
+    currentPage = 1;
+    const body = JSON.stringify({...fil, top_n:500, group_by:'zone'});
+    const res = await api('/api/query/spatial',{method:'POST',body});
+    if(res && res.data){
+        allResults = res.data;
+        allColumns = allResults.length>0 ? Object.keys(allResults[0]) : [];
+        renderTable();
+    }
+    updateKPIs();
+    if(activeTab==='overview') renderOverview();
+    if(activeTab==='map') initMap();
+}
+
+function renderTable(){
+    const totalPages = Math.ceil(allResults.length/pageSize);
+    const start = (currentPage-1)*pageSize;
+    const pageData = allResults.slice(start,start+pageSize);
+
+    document.getElementById('tableHead').innerHTML = '<tr>'+allColumns.map(c=>`<th>${col(c)}</th>`).join('')+'</tr>';
+    document.getElementById('tableBody').innerHTML = pageData.map(row=>
+        '<tr>'+allColumns.map(c=>`<td>${row[c]!=null?fmt(typeof row[c]==='number'?row[c]:0,typeof row[c]==='number'?2:0):'--'}</td>`).join('')+'</tr>'
+    ).join('');
+
+    const pag = document.getElementById('pagination');
+    let html = `<span>${start+1}-${Math.min(start+pageSize,allResults.length)} / ${allResults.length}</span>`;
+    for(let p=1;p<=totalPages;p++) html+=`<button class="${p===currentPage?'active':''}" onclick="goPage(${p})">${p}</button>`;
+    pag.innerHTML = html;
+}
+function goPage(p){currentPage=p;renderTable()}
+
+// ====== 图表 ======
+const CO = {
+    tooltip:{backgroundColor:'rgba(255,255,255,0.95)',borderColor:'#e8e8e8',textStyle:{color:'#262626',fontSize:12},extraCssText:'box-shadow:0 2px 8px rgba(0,0,0,0.1);border-radius:6px;'},
+    grid:{left:'3%',right:'5%',top:'15%',bottom:'10%',containLabel:true},
+    textStyle:{color:'#595959'}
+};
+
+async function renderOverview(){
+    const m = document.getElementById('selMetric').value;
+    const label = metricLabels[m]||m;
+
+    // 1. 24小时平均趋势
+    {
+        const fil = getFilters();
+        const d = await api('/api/query/temporal',{method:'POST',body:JSON.stringify({...fil,group_by:'hour',zones:fil.zones})});
+        if(d&&d.data&&d.data.length){
+            const dom=document.getElementById('chartHourly');
+            let c=chartInstances['hourly']||echarts.init(dom);chartInstances['hourly']=c;
+            const vals=d.data.map(r=>r.avg);
+            const avgVal=vals.reduce((a,b)=>a+b,0)/vals.length;
+            c.setOption({...CO,
+                tooltip:{...CO.tooltip,trigger:'axis',formatter:p=>`${p[0].axisValue}:00<br/>平均${label}: <b>${fmt(p[0].value,2)}</b>`},
+                xAxis:{type:'category',data:Array.from({length:24},(_,i)=>i+':00'),axisLabel:{fontSize:10},axisTick:{alignWithLabel:true}},
+                yAxis:{type:'value',name:label,splitLine:{lineStyle:{color:'#f0f0f0',type:'dashed'}}},
+                series:[
+                    {type:'line',data:vals,smooth:true,symbol:'circle',symbolSize:6,
+                        lineStyle:{color:'#1677ff',width:2.5},itemStyle:{color:'#1677ff',borderColor:'#fff',borderWidth:2},
+                        areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'rgba(22,119,255,0.2)'},{offset:1,color:'rgba(22,119,255,0.01)'}]}},
+                        markLine:{silent:true,data:[{type:'average',name:'均值',label:{formatter:'均值 {c}',fontSize:10}}],lineStyle:{color:'#fa8c16',type:'dashed'}}
+                    }
+                ]
+            });
+        }
+    }
+
+    // 2. 智能充电推荐 (非图表)
+    renderRecommendation();
+
+    // 3. 区域排行 Top 10
+    {
+        const d = await api('/api/chart/zone_rank?'+new URLSearchParams({metric:m,n:10}));
+        if(d&&d.length){
+            const dom=document.getElementById('chartZone');
+            let c=chartInstances['zone']||echarts.init(dom);chartInstances['zone']=c;
+            const names=d.map(r=>(zoneNameMap[r.zone_id]||'')+' 区'+r.zone_id).reverse();
+            const vals=d.map(r=>r.total).reverse();
+            c.setOption({...CO,
+                tooltip:{...CO.tooltip,formatter:p=>`${p.name}<br/>${label}: <b>${fmt(p.value,0)}</b>`},
+                xAxis:{type:'value',splitLine:{lineStyle:{color:'#f0f0f0',type:'dashed'}}},
+                yAxis:{type:'category',data:names,axisLabel:{fontSize:10},inverse:true},
+                series:[{type:'bar',data:vals,
+                    itemStyle:{borderRadius:[0,6,6,0],color:{type:'linear',x:0,y:0,x2:1,y2:0,colorStops:[{offset:0,color:'#1677ff'},{offset:1,color:'#69b1ff'}]}},
+                    label:{show:true,position:'right',fontSize:10,formatter:p=>fmt(p.value,0)}
+                }]
+            });
+        }
+    }
+
+    // 4. 时段饼图
+    {
+        const fil = getFilters();
+        const d = await api('/api/query/spatial',{method:'POST',body:JSON.stringify({...fil,group_by:'time_segment',zones:null,top_n:50})});
+        if(d&&d.data&&d.data.length){
+            const dom=document.getElementById('chartPie');
+            let c=chartInstances['pie']||echarts.init(dom);chartInstances['pie']=c;
+            const colors={'凌晨(0-6)':'#722ed1','上午(6-12)':'#1677ff','下午(12-18)':'#fa8c16','夜间(18-24)':'#eb2f96'};
+            c.setOption({...CO,
+                series:[{type:'pie',radius:['45%','72%'],center:['50%','52%'],
+                    data:d.data.map(r=>({value:r.value,name:r.time_segment,itemStyle:{color:colors[r.time_segment]||'#999',borderRadius:4}})),
+                    label:{formatter:'{b}\n{d}%',fontSize:12},emphasis:{label:{fontSize:16,fontWeight:'bold'}}
+                }]
+            });
+        }
+    }
+
+    // 5. 工作日 vs 周末
+    {
+        const d = await api('/api/chart/weekday_compare?'+new URLSearchParams({metric:m}));
+        if(d&&d.length){
+            const dom=document.getElementById('chartWeekday');
+            let c=chartInstances['weekday']||echarts.init(dom);chartInstances['weekday']=c;
+            const wd=d.filter(r=>r.is_weekend===0), we=d.filter(r=>r.is_weekend===1);
+            c.setOption({...CO,
+                tooltip:{...CO.tooltip,trigger:'axis'},
+                legend:{data:['工作日','周末'],bottom:0},
+                xAxis:{type:'category',data:Array.from({length:24},(_,i)=>i+':00'),axisLabel:{fontSize:10}},
+                yAxis:{type:'value',name:label,splitLine:{lineStyle:{color:'#f0f0f0',type:'dashed'}}},
+                series:[
+                    {name:'工作日',type:'line',data:wd.map(r=>r.value),smooth:true,symbol:'none',lineStyle:{color:'#1677ff',width:2},areaStyle:{color:'rgba(22,119,255,0.06)'}},
+                    {name:'周末',type:'line',data:we.map(r=>r.value),smooth:true,symbol:'none',lineStyle:{color:'#fa8c16',width:2},areaStyle:{color:'rgba(250,140,22,0.06)'}},
+                ]
+            });
+        }
+    }
+
+    // 6. 未来趋势预测
+    {
+        const d = await api('/api/chart/zone_forecast?'+new URLSearchParams({metric:m}));
+        if(d&&d.length){
+            const dom=document.getElementById('chartForecast');
+            let c=chartInstances['forecast']||echarts.init(dom);chartInstances['forecast']=c;
+            const names=d.map(r=>(r.district||'')+' 区'+r.zone_id).reverse();
+            const current=d.map(r=>r.current_avg).reverse();
+            const predicted=d.map(r=>r.predicted).reverse();
+            c.setOption({...CO,
+                tooltip:{...CO.tooltip,trigger:'axis',
+                    formatter:p=>{
+                        const item=d.find(r=>(r.district||'')+' 区'+r.zone_id===p[0].name);
+                        if(!item)return'';
+                        return `<b>${item.district} 区${item.zone_id}</b><br/>
+                        近7日均值: ${item.current_avg}<br/>
+                        <b>预测值: ${item.predicted}</b><br/>
+                        趋势: ${item.trend} (${item.growth_pct>0?'+':''}${item.growth_pct}%)`;
+                    }
+                },
+                legend:{data:['近7日均值','预测值'],bottom:0},
+                xAxis:{type:'value',splitLine:{lineStyle:{color:'#f0f0f0',type:'dashed'}}},
+                yAxis:{type:'category',data:names,axisLabel:{fontSize:10},inverse:true},
+                series:[
+                    {name:'近7日均值',type:'bar',data:current,
+                        itemStyle:{color:'rgba(22,119,255,0.55)',borderRadius:[0,4,4,0]},
+                        barGap:'10%',label:{show:true,position:'right',fontSize:9,formatter:p=>fmt(p.value,0)}
+                    },
+                    {name:'预测值',type:'bar',data:predicted,
+                        itemStyle:{color:'#fa8c16',borderRadius:[0,4,4,0]},
+                        label:{show:true,position:'right',fontSize:9,formatter:p=>fmt(p.value,0)}
+                    },
+                ]
+            });
+        }
+    }
+}
+
+// ====== 地图 ======
+let _mapReadyResolver = null;
+let _mapReady = null;
+
+async function initMap(){
+    const container = document.getElementById('amapContainer');
+    if(mapInstance){mapInstance.resize();return}
+
+    if(!AMAP_KEY){
+        container.innerHTML = `<div class="map-placeholder"><div class="hint"><b>需要配置高德地图 API Key</b><br>在 <code>.env</code> 中设置 <code>AMAP_KEY=你的Key</code><br>然后重新启动服务</div></div>`;
+        return;
+    }
+    if(window.AMap){renderMap();return}
+
+    // 首次加载: 返回一个 Promise，等 onload 后 resolve
+    if(!_mapReady){
+        _mapReady = new Promise(resolve => { _mapReadyResolver = resolve; });
+        const script=document.createElement('script');
+        script.src=`https://webapi.amap.com/maps?v=2.0&key=${AMAP_KEY}${AMAP_SECRET?'&jscode='+AMAP_SECRET:''}`;
+        script.onload=()=>{ renderMap(); _mapReadyResolver(); };
+        script.onerror=()=>{container.innerHTML=`<div class="map-placeholder"><div class="hint">地图加载失败，请检查 API Key</div></div>`;_mapReady = null;};
+        document.head.appendChild(script);
+    }
+    return _mapReady;
+}
+
+function renderMap(){
+    const container=document.getElementById('amapContainer');
+    container.innerHTML='';
+
+    mapInstance = new AMap.Map('amapContainer',{
+        zoom:11, center:[114.057868,22.543099],
+        mapStyle:'amap://styles/light',
+        features:['bg','road','point','building'],
+    });
+
+    // 图例
+    const legend=document.createElement('div');
+    legend.className='map-legend';
+    legend.innerHTML=`<b>充电站分布</b>
+        <div class="map-legend-item"><span class="map-legend-dot" style="background:#52c41a"></span>高频 (>100次)</div>
+        <div class="map-legend-item"><span class="map-legend-dot" style="background:#fa8c16"></span>中频 (30-100)</div>
+        <div class="map-legend-item"><span class="map-legend-dot" style="background:#1677ff"></span>低频 (&lt;30)</div>`;
+    document.getElementById('mapWrap').appendChild(legend);
+
+    // 加载站点
+    fetch('/api/stations').then(r=>r.json()).then(data=>{
+        if(!data||!data.length)return;
+        data.forEach(st=>{
+            const count=Number(st.charge_count)||0;
+            let color,size;
+            if(count>100){color='#52c41a';size=14}
+            else if(count>=30){color='#fa8c16';size=10}
+            else{color='#1677ff';size=7}
+
+            const content=`<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.3);cursor:pointer"></div>`;
+            const marker=new AMap.Marker({
+                position:[st.longitude,st.latitude],
+                content:content,
+                offset:new AMap.Pixel(-size/2,-size/2),
+                zIndex:count>100?200:(count>=30?150:100),
+            });
+            marker.on('click',()=>{
+                const iw=new AMap.InfoWindow({
+                    content:`<div style="padding:8px 12px;font-size:12px"><b>站点 ${st.station_id}</b><br>充电次数: ${count}</div>`,
+                    offset:new AMap.Pixel(0,-size-2),
+                });
+                iw.open(mapInstance,marker.getPosition());
+            });
+            marker.setMap(mapInstance);
+        });
+    }).catch(e=>console.error('加载站点失败',e));
+}
+
+// ====== 虚拟定位 ======
+let virtualMarker = null;
+
+function toggleCtrlPanel(){
+    document.getElementById('ctrlBody').classList.toggle('collapsed');
+}
+
+function generateVirtualLoc(){
+    const sw=[113.76,22.48], ne=[114.52,22.82];
+    const lon=sw[0]+Math.random()*(ne[0]-sw[0]);
+    const lat=sw[1]+Math.random()*(ne[1]-sw[1]);
+
+    document.getElementById('ctrlPlaceholder').style.display='none';
+    document.getElementById('ctrlCoord').style.display='block';
+    document.getElementById('ctrlCoordVal').textContent=`${lon.toFixed(5)}, ${lat.toFixed(5)}`;
+    document.getElementById('nearbyList').innerHTML='<div style="font-size:11px;color:var(--text3);text-align:center;padding:4px">正在搜索附近充电站...</div>';
+
+    if(mapInstance){
+        if(virtualMarker) mapInstance.remove(virtualMarker);
+        const content=`<div class="vl-marker" style="width:18px;height:18px;border-radius:50%;background:#ff4d4f;border:3px solid #fff;box-shadow:0 0 12px rgba(255,77,79,0.6);cursor:pointer"></div>`;
+        virtualMarker=new AMap.Marker({
+            position:[lon,lat], content:content,
+            offset:new AMap.Pixel(-9,-9), zIndex:999,
+        });
+        virtualMarker.setMap(mapInstance);
+        mapInstance.setZoomAndCenter(14,[lon,lat]);
+        mapInstance.clearInfoWindow();
+        new AMap.InfoWindow({
+            content:`<div style="padding:6px 12px;font-size:12px;font-weight:600;color:#ff4d4f">🎯 虚拟定位<br>${lon.toFixed(4)}, ${lat.toFixed(4)}</div>`,
+            offset:new AMap.Pixel(0,-24),
+        }).open(mapInstance,[lon,lat]);
+    }
+
+    fetch(`/api/recommend/nearby?lon=${lon}&lat=${lat}`).then(r=>r.json()).then(d=>{
+        const el=document.getElementById('nearbyList');
+        if(!d||!d.zones||!d.zones.length){
+            el.innerHTML='<div style="font-size:11px;color:var(--text3);text-align:center;padding:4px">附近5km内暂无可推荐充电站</div>';
+            return;
+        }
+        el.innerHTML=d.zones.map(r=>`
+            <div class="nearby-item" onclick="navigateToZone(${r.lon},${r.lat},'${r.district} · 区${r.zone_id}')">
+                <div class="nearby-top">
+                    <div>
+                        <div class="nearby-name">${r.district} · 区${r.zone_id}</div>
+                        <div class="nearby-dist">距您 ${r.distance_km} km</div>
+                    </div>
+                    <div class="nearby-score">${r.score}分</div>
+                </div>
+                <div class="nearby-meta">
+                    <span class="rec-tag ${r.occ_level==='空闲'?'good':r.occ_level==='繁忙'?'busy':'normal'}">${r.occ_level}</span>
+                    <span class="rec-tag ${r.price_level==='低价'?'good':r.price_level==='高价'?'warn':'normal'}">${r.price_level}</span>
+                </div>
+            </div>
+        `).join('');
+        if(mapInstance){
+            d.zones.forEach(z=>{
+                const m=new AMap.Marker({
+                    position:[z.lon,z.lat],
+                    content:`<div style="background:rgba(22,119,255,0.85);color:#fff;padding:2px 8px;border-radius:12px;font-size:10px;font-weight:600;white-space:nowrap;cursor:pointer">区${z.zone_id} ${z.score}分</div>`,
+                    offset:new AMap.Pixel(-30,-10), zIndex:500,
+                });
+                m.on('click',()=>{
+                    const iw=new AMap.InfoWindow({
+                        content:`<div style="padding:8px 12px;font-size:12px"><b>${z.district} 区${z.zone_id}</b><br>距虚拟位置 ${z.distance_km}km · 推荐分 ${z.score}<br>${z.occ_level} | ${z.price_level}</div>`,
+                        offset:new AMap.Pixel(0,-18),
+                    });
+                    iw.open(mapInstance,m.getPosition());
+                });
+                m.setMap(mapInstance);
+            });
+        }
+    }).catch(e=>{document.getElementById('nearbyList').innerHTML='<div style="font-size:11px;color:red">加载失败</div>';console.error(e);});
+}
+
+// ====== Resize ======
+window.addEventListener('resize',()=>{
+    Object.values(chartInstances).forEach(c=>{try{c.resize()}catch(e){}});
+    if(mapInstance)mapInstance.resize();
+});
+
+document.addEventListener('DOMContentLoaded',init);
+</script>
+</body>
+</html>

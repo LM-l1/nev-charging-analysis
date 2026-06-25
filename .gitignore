@@ -1,0 +1,37 @@
+# ====== 数据文件 (太大，不纳入版本管理) ======
+data/ev_charging_clean.csv
+data/raw/*.csv
+data/output/
+
+# ====== 环境变量与密钥 ======
+.env
+
+# 模板 .env（不含真实密钥，供参考）
+# .env.example 会提交
+
+# ====== Python ======
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# ====== IDE / Editor ======
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ====== Docker ======
+docker-compose.override.yml
+
+# ====== 系统文件 ======
+.DS_Store
+Thumbs.db
+*.log
+
+# ====== Jupyter ======
+.ipynb_checkpoints/

@@ -1,0 +1,160 @@
+# ============================================
+# 新能源汽车用户行为与充电偏好分析系统
+# Docker Compose 编排文件
+# 使用中国 Docker 镜像加速源
+# ============================================
+version: '3.8'
+
+# ==================== 自定义网络 ====================
+networks:
+  nev-net:
+    driver: bridge
+    name: nev-analysis-network
+
+# ==================== 数据卷 ====================
+volumes:
+  mysql_data:
+    name: nev-mysql-data
+  hive_warehouse:
+    name: nev-hive-warehouse
+
+# ==================== 服务定义 ====================
+services:
+
+  # ----------------------------------------------------------
+  # MySQL 8.0 —— Hive Metastore 元数据库
+  # ----------------------------------------------------------
+  mysql-metastore:
+    image: docker.1ms.run/mysql:8.0
+    container_name: mysql-metastore
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+    ports:
+      - "${MYSQL_PORT}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - nev-net
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # ----------------------------------------------------------
+  # Hive Metastore + HiveServer2
+  # ----------------------------------------------------------
+  hive-server:
+    image: docker.1ms.run/bde2020/hive:3.1.3
+    container_name: hive-server
+    restart: unless-stopped
+    depends_on:
+      mysql-metastore:
+        condition: service_healthy
+    environment:
+      # 指向 MySQL
+      HIVE_METASTORE_URIS: thrift://hive-server:9083
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionURL: jdbc:mysql://mysql-metastore:3306/metastore_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionDriverName: com.mysql.cj.jdbc.Driver
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionUserName: root
+      HIVE_SITE_CONF_javax_jdo_option_ConnectionPassword: ${MYSQL_ROOT_PASSWORD}
+    ports:
+      - "${HIVE_SERVER2_PORT}:10000"
+      - "${HIVE_METASTORE_PORT}:9083"
+    volumes:
+      - ./hive/hive-site.xml:/opt/hive/conf/hive-site.xml
+      - hive_warehouse:/user/hive/warehouse
+    networks:
+      - nev-net
+    healthcheck:
+      test: ["CMD", "bash", "-c", "netstat -tlnp | grep 10000"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # ----------------------------------------------------------
+  # Spark Master —— 核心分析引擎
+  # ----------------------------------------------------------
+  spark-master:
+    build:
+      context: .
+      dockerfile: spark/Dockerfile
+    container_name: spark-master
+    restart: unless-stopped
+    depends_on:
+      hive-server:
+        condition: service_healthy
+    environment:
+      SPARK_MODE: master
+      SPARK_MASTER_HOST: spark-master
+      SPARK_MASTER_PORT: 7077
+      SPARK_MASTER_WEBUI_PORT: 8080
+      # 连接 Hive Metastore
+      SPARK_SQL_CATALOG_IMPLEMENTATION: hive
+      HIVE_METASTORE_URIS: thrift://hive-server:9083
+      SPARK_DAEMON_MEMORY: 2g
+    ports:
+      - "${SPARK_MASTER_WEBUI_PORT}:8080"
+      - "${SPARK_MASTER_PORT}:7077"
+    volumes:
+      - ./data:/data
+      - ./spark/scripts:/app/scripts
+    networks:
+      - nev-net
+    command: /opt/bitnami/spark/bin/spark-class org.apache.spark.deploy.master.Master -h spark-master
+
+  # ----------------------------------------------------------
+  # Spark Worker —— 分布式计算节点
+  # ----------------------------------------------------------
+  spark-worker:
+    build:
+      context: .
+      dockerfile: spark/Dockerfile
+    container_name: spark-worker
+    restart: unless-stopped
+    depends_on:
+      - spark-master
+    environment:
+      SPARK_MODE: worker
+      SPARK_MASTER_URL: spark://spark-master:7077
+      SPARK_WORKER_MEMORY: 2g
+      SPARK_WORKER_CORES: 2
+      HIVE_METASTORE_URIS: thrift://hive-server:9083
+    volumes:
+      - ./data:/data
+      - ./spark/scripts:/app/scripts
+    networks:
+      - nev-net
+    command: /opt/bitnami/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+
+  # ----------------------------------------------------------
+  # Flask Web 可视化服务
+  # ----------------------------------------------------------
+  web-server:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    container_name: web-server
+    restart: unless-stopped
+    depends_on:
+      - spark-master
+    ports:
+      - "${FLASK_PORT}:5000"
+    volumes:
+      - ./data:/data
+      - ./web:/app
+    networks:
+      - nev-net
+    environment:
+      FLASK_ENV: development
+      DATA_PATH: /data
+      AMAP_KEY: ${AMAP_KEY}
+      AMAP_SECRET: ${AMAP_SECRET}
